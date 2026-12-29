@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>Abinesh Social</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--card:#121d30;--line:#26364f;--text:#edf3ff;--muted:#9aabc4;--accent:#7c9cff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,Arial,sans-serif}
+header{position:sticky;top:0;background:#101a2bef;border-bottom:1px solid var(--line);padding:14px 18px}
+nav{max-width:760px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font-weight:800;font-size:20px;color:#fff}main{max-width:680px;margin:24px auto;padding:0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:0 0 12px}.muted{color:var(--muted);font-size:14px}
+input,textarea{width:100%;background:#0b1526;border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--text);font:inherit;margin:6px 0 12px}
+textarea{min-height:100px;resize:vertical}button{border:0;border-radius:10px;padding:10px 15px;background:var(--accent);color:#081226;font-weight:700;cursor:pointer;margin:4px 6px 4px 0}
+button.secondary{background:#26364f;color:var(--text)}button:disabled{opacity:.55}.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.hidden{display:none!important}.post{white-space:pre-wrap;overflow-wrap:anywhere}.postmeta,.small{color:var(--muted);font-size:13px}.status{min-height:24px;color:#ffd479}
+</style></head><body>
+<header><nav><div class="brand">✦ Abinesh Social</div><div id="accountBar" class="row hidden"><span id="who" class="muted"></span><button id="logout" class="secondary">Log out</button></div></nav></header>
+<main>
+<section class="card"><h1>Welcome to Abinesh Social</h1><p class="muted">A simple community space to share updates with signed-in members.</p><p class="small">Be respectful. Never post passwords, addresses, phone numbers, or private information. Posts are visible to anyone who can access this site.</p></section>
+<section id="auth" class="card"><h2>Sign up or log in</h2><label>Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com"><label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="At least 6 characters"><div class="row"><button id="signup">Create account</button><button id="login" class="secondary">Log in</button></div><p id="authStatus" class="status" role="status"></p></section>
+<section id="composer" class="card hidden"><h2>Share an update</h2><textarea id="postText" maxlength="1000" placeholder="What would you like to share? (Max 1,000 characters)"></textarea><div class="row"><button id="publish">Publish post</button><span class="small">Text posts only in this first version.</span></div><p id="postStatus" class="status" role="status"></p></section>
+<section class="card"><div class="row" style="justify-content:space-between"><h2>Community feed</h2><button id="refresh" class="secondary">Refresh</button></div><div id="feed"><p class="muted">Loading posts…</p></div></section>
+<p class="small">Early test version. Keep testing limited to people you know while security and moderation are reviewed.</p>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, collection, addDoc, query, orderBy, limit, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+const firebaseConfig={apiKey:"AIzaSyDMk26Poha69GA5n4rVsN-iyzwUzpb7KQ",authDomain:"abinesh-256-social.firebaseapp.com",projectId:"abinesh-256-social",storageBucket:"abinesh-256-social.firebasestorage.app",messagingSenderId:"173956440300",appId:"1:173956440300:web:e1da6986119b83ff7245c9",measurementId:"G-B2YNYNLJ3H"};
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
+let currentUser=null;const say=(id,msg)=>$(id).textContent=msg;
+$("signup").onclick=async()=>{const email=$("email").value.trim(),password=$("password").value;if(!email||password.length<6)return say("authStatus","Enter a valid email and password with at least 6 characters.");try{await createUserWithEmailAndPassword(auth,email,password);say("authStatus","Account created.");}catch(e){say("authStatus",e.message);}};
+$("login").onclick=async()=>{try{await signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value);say("authStatus","Logged in.");}catch(e){say("authStatus",e.message);}};
+$("logout").onclick=()=>signOut(auth);
+onAuthStateChanged(auth,user=>{currentUser=user;$("auth").classList.toggle("hidden",!!user);$("composer").classList.toggle("hidden",!user);$("accountBar").classList.toggle("hidden",!user);$("who").textContent=user?user.email:"";loadFeed();});
+$("publish").onclick=async()=>{const text=$("postText").value.trim();if(!currentUser)return say("postStatus","Please log in first.");if(!text)return say("postStatus","Write something first.");$("publish").disabled=true;try{await addDoc(collection(db,"posts"),{text,uid:currentUser.uid,author:currentUser.email,createdAt:serverTimestamp()});$("postText").value="";say("postStatus","Post published.");await loadFeed();}catch(e){say("postStatus","Could not publish: "+e.message);}finally{$("publish").disabled=false;}};
+async function loadFeed(){const feed=$("feed");feed.replaceChildren();try{const snap=await getDocs(query(collection(db,"posts"),orderBy("createdAt","desc"),limit(50)));if(snap.empty){feed.innerHTML='<p class="muted">No posts yet. Sign in and share the first update.</p>';return;}snap.forEach(item=>{const d=item.data(),article=document.createElement("article");article.className="card";const author=document.createElement("div");author.className="postmeta";author.textContent=d.author||"Member";const body=document.createElement("p");body.className="post";body.textContent=d.text||"";const date=document.createElement("div");date.className="postmeta";date.textContent=d.createdAt?.toDate?d.createdAt.toDate().toLocaleString():"Just posted";article.append(author,body,date);feed.append(article);});}catch(e){feed.innerHTML='<p class="status">Feed could not load. Check Firestore setup and rules.</p>';}}
+$("refresh").onclick=loadFeed;
+</script></body></html>
